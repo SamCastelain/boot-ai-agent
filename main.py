@@ -1,4 +1,5 @@
 import os
+import argparse
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -6,10 +7,13 @@ import sys
 
 
 def main():
-    if len(sys.argv) < 2:
-        print("No prompt in parameters.")
-        sys.exit(1)
-    user_prompt = sys.argv[1]
+    parser = argparse.ArgumentParser(prog="agent", description="My own custom agent.")
+    parser.add_argument("prompt")
+    parser.add_argument("-v", "--verbose", action="store_true")
+
+    args = parser.parse_args()
+    user_prompt = args.prompt
+    verbose = args.verbose
 
     messages = [
         types.Content(role="user", parts=[types.Part(text=user_prompt)]),
@@ -26,8 +30,10 @@ def main():
     if response.usage_metadata is None:
         raise Exception("Did not get response usage meta data.")
     print(response.text)
-    print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-    print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+    if verbose:
+        print(f"User prompt: {user_prompt}")
+        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
+        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
 
 
 if __name__ == "__main__":
