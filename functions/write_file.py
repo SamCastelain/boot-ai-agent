@@ -1,4 +1,23 @@
 import os
+from google.genai import types
+
+schema_write_file = types.FunctionDeclaration(
+    name="write_file",
+    description="Writes a file, constrained to the working directory. Can only overwrite, not append.",
+    parameters=types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "file_path": types.Schema(
+                type=types.Type.STRING,
+                description="The path to the file to write, relative to the working directory.",
+            ),
+            "content": types.Schema(
+                type=types.Type.STRING,
+                description="The text to write to the file."
+            ),
+        },
+    ),
+)
 
 def write_file(working_directory, file_path, content):
     path = os.path.abspath(os.path.join(working_directory, file_path))
