@@ -62,6 +62,46 @@ def call_function(
     )
 
 
+def generate_content(client, messages, content_config, verbose):
+    response = client.models.generate_content(
+        model="gemini-2.0-flash-001", contents=messages, config=content_config
+    )
+    function_results = []
+    if response.candidates:
+        for candidate in response.candidates:
+            content = candidate.content
+            if content:
+                messages.append(
+                    types.Content(role=content.role, parts=content.parts)
+                )
+
+    if response.usage_metadata is None:
+        raise Exception("Did not get response usage meta data.")
+    if response.function_calls:
+        for function_call_part in response.function_calls:
+            result = call_function(function_call_part, verbose)
+            if not result.parts or not result.parts[0].function_response:
+                raise Exception(
+                    f"Error: expected a result from the function {function_call_part.name}"
+                )
+
+            function_results.append(result.parts[0])
+            if verbose:
+                print(f"-> {result.parts[0].function_response.response}")
+
+            messages.append(types.Content(role="user", parts=function_results))
+    if verbose:
+        print(f"User prompt: {content_config.system_instruction}")
+        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
+        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+
+    if not response.function_calls:
+        print(f"Final response:\n{response.text}")
+        return True
+    
+    return False
+
+
 def main():
     parser = argparse.ArgumentParser(prog="agent", description="My own custom agent.")
     parser.add_argument("prompt")
@@ -94,37 +134,21 @@ All paths you provide should be relative to the working directory. You do not ne
             schema_run_python_file,
         ]
     )
-    function_results = []
 
     load_dotenv()
     api_key = os.environ.get("GEMINI_API_KEY")
     client = genai.Client(api_key=api_key)
-
-    response = client.models.generate_content(
-        model="gemini-2.0-flash-001",
-        contents=messages,
-        config=types.GenerateContentConfig(
-            tools=[available_functions], system_instruction=system_prompt
-        ),
+    content_config = types.GenerateContentConfig(
+        tools=[available_functions], system_instruction=system_prompt
     )
-    if response.usage_metadata is None:
-        raise Exception("Did not get response usage meta data.")
-    if response.function_calls:
-        for function_call_part in response.function_calls:
-            result = call_function(function_call_part, verbose)
-            if not result.parts or not result.parts[0].function_response:
-                raise Exception(
-                    f"Error: expected a result from the function {function_call_part.name}"
-                )
 
-            function_results.append(result.parts[0])
-            print(f"-> {result.parts[0].function_response.response}")
-    else:
-        print(response.text)
-    if verbose:
-        print(f"User prompt: {user_prompt}")
-        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+    for _ in range(20):
+        try:
+            done = generate_content(client, messages, content_config, verbose)
+            if done:
+                break
+        except Exception as e:
+            print(f"Feedback loop iteration got exception: {e}")
 
 
 if __name__ == "__main__":
